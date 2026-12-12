@@ -1,5 +1,9 @@
 # 百万出现了吗？
 
+[下载离线演示](https://github.com/Luaphes/camera-presence-lab/archive/refs/heads/main.zip) · [English quick start](#english-quick-start)
+
+![同一次提问里，最后确认看到猫的时间和最新片尾相差两个多小时](preview.png)
+
 双击 [index.html](index.html) 就能试。示例只用合成数据，没有网络请求、图片、账号或模型依赖。页面把提问时间固定在北京时间 4 月 6 日 12 点。
 
 先问「百万现在在哪？」。9:15 认出了猫，11:40 的画面没有确认目标。再选「跨日回看」，然后改问「今天看到百万了吗？」。上一次确认的时间属于昨天，不能拿来回答今天见过她。选「未授权群聊」可以看到拒绝发生在读取之前。
@@ -27,3 +31,14 @@
 4. 用经过人工标注的多日样本分别评估取片覆盖、身份误报、漏报和回答是否有依据。两个模型互相同意也不能替代人工标签。
 
 本示例不含米家登录、设备控制、实际模型、定时任务或家庭校准。它演示的是如何把零散影像证据转换成有边界的回答。
+
+
+## English quick start
+
+The camera recorded a clip at 11:40. The last confirmed sighting was at 09:15. What should a chat assistant tell the family?
+
+Download the ZIP, extract it and open **index.html** locally. The Chinese-language demo uses synthetic events. Try the five scenarios from left to right for later empty footage, a previous-day sighting, uncertain identity, a report published after the question, and missing footage. Switch the top-right selector to the second option to simulate a group without permission.
+
+Run `node --test example.test.mjs` with Node 24 to test the answers. Run `python3 test_media.py` with FFmpeg and libx264 to compare nine frames from three synthetic videos against individual extraction. The 28-second admission threshold illustrates one measured setup. Benchmark your own hardware before using it.
+
+The example contains no camera connection or real authentication. Bind the user, conversation, resource and report version on your trusted host. Recheck authorization before delivery. A cat detector alone cannot establish the identity of an individual pet.
