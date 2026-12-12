@@ -1,6 +1,6 @@
 # 百万出现了吗？
 
-[下载离线演示](https://github.com/Luaphes/camera-presence-lab/archive/refs/heads/main.zip) · [English quick start](#english-quick-start)
+[下载离线演示](https://github.com/Luaphes/camera-presence-lab/archive/refs/heads/main.zip) · [小服务器部署笔记](DEPLOYMENT.md) · [English quick start](#english-quick-start)
 
 ![同一次提问里，最后确认看到猫的时间和最新片尾相差两个多小时](preview.png)
 
