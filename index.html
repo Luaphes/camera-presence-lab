@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'">
+<title>百万出现了吗？ · 回放实验室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f3ec;color:#18322e;font:16px/1.6 system-ui,sans-serif}
+main{width:min(780px,92%);margin:5vh auto}header,.line,form{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;font-size:14px}h1{font-size:clamp(32px,6vw,52px);line-height:1.2;margin:36px 0 10px;letter-spacing:-.03em}
+p{margin:0 0 20px;color:#4d645d}button,select,input{font:inherit;border:1px solid #bccac3;border-radius:11px;background:#fffefb;color:inherit;padding:9px 14px;min-height:44px}
+button,select{cursor:pointer}button[aria-pressed=true],button[type=submit]{background:#164a40;color:white;border-color:#164a40}
+button:hover{border-color:#164a40}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #df8843}
+section{background:white;border-radius:22px;margin:22px 0;padding:clamp(16px,4vw,30px);box-shadow:0 10px 40px #223d3410}
+input{flex:1;min-width:100px;background:#f7f8f5}.facts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}
+article{border-radius:15px;background:#e5f3ea;padding:16px}article+article{background:#fff1d9}
+strong{display:block;font-size:clamp(16px,3.4vw,25px);font-variant-numeric:tabular-nums}small{display:block;color:#49605a}
+output{display:block;font-size:19px;margin:22px 0;line-height:1.8}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.hint{font-size:14px;margin-top:10px}.line button{font-size:14px;padding:7px 12px}
+@media(max-width:520px){main{margin:20px auto}h1{margin-top:20px}.facts{grid-template-columns:1fr}header{font-size:13px}.line{gap:6px}}
+</style>
+<main>
+<header><b>◉　回放实验室　/　合成数据</b><select id="role" aria-label="对话权限"><option value="owner">已授权私聊</option><option value="group">未授权群聊</option></select></header>
+<h1>百万出现了吗？</h1>
+<p>把提问时间固定在 4 月 6 日中午。切换证据，看看百小万能说到哪一步。</p>
+<div class="line" id="cases"></div>
+<section>
+<form><input id="question" aria-label="问百小万" value="百万现在在哪？" maxlength="100" required><button type="submit">查回放</button></form>
+<p class="hint">也可以试试「今天看到百万了吗」「百万昨天出现了吗」</p>
+<div class="facts"><article><small>最后确认看见百万</small><strong id="seen"></strong></article><article><small>所问时段的最新片尾</small><strong id="end"></strong></article></div>
+<output aria-live="polite"></output>
+<details><summary>查看本次查询依据</summary><pre></pre></details>
+</section>
+<small>离线演示 · 北京时间 · 不联网、不保存输入。未识别到猫不能证明猫不在，片段之间的情况未知。</small>
+</main>
+<script>
+// Standalone copy of the two production functions. The repository parity test detects drift.
+const problem = code => new Error(code);
+// Only single-purpose questions qualify. Location, open-ended, compound and
+// device-control requests stay with the regular scoped conversation.
+function presenceQuery(text, followup = false) {
+  if (typeof text !== 'string' || text.length > 100) return null;
+  let q = text.trim().replace(/[ \t，,]/gu,'').replace(/[。？?！!]+$/u,'')
+    .replace(/^(?:百小万|小万|方百万)(?=帮|查|看|今天|昨天|最近|最后|现在|刚|百万|米家|摄像头)/u,'')
+    .replace(/^(?:帮我|给我)?(?:查一下|看一下|查查|看看|查下|看下)/u,'');
+  const date = q.match(/今天|昨天|前天/gu) ?? [];
+  const lens = /(?:小米|米家)?(?:摄像头|监控|镜头|回放|画面)(?:里|中|上)?/u;
+  const named = /百万|我家猫/u.test(q);
+  const familiar = /^(?:今天|昨天|刚刚|现在|最近)?[她它](?:今天|昨天|刚刚|现在|最近)?(?:有没(?:有)?|又)?(?:出现|出镜|露面|入镜)(?:了|过)?(?:吗|没|没有|呢)?$/u.test(q)
+    || /^(?:最后一次|最近一次|上次)(?:确认)?(?:看见|见到|看到|拍到)[她它](?:是)?(?:几点|什么时候|啥时候)/u.test(q);
+  if (!named && !lens.test(q) && !followup && !familiar) return null;
+  if (date.length > 1) return null;
+  if (date[0]==='前天') return null;
+  const day = date[0]==='昨天' ? 'yesterday' : 'today';
+  const part = q.match(/上午|下午|晚上/u)?.[0];
+  const window = ({上午:{start:'00:00',end:'12:00'},下午:{start:'12:00',end:'18:00'},
+    晚上:{start:'18:00',end:'24:00'}})[part] ?? {};
+  q = q.replace(lens,'').replace(/今天|昨天|前天/u,'').replace(/上午|下午|晚上/u,'');
+  if (!named && !followup && !/她|它|猫咪|猫猫/u.test(q)) return null;
+  const subject = /百万|我家猫|猫咪|猫猫|她|它/u;
+  const last = /(?:最后|最近|上)一次|上次/u;
+  const now = /现在|刚刚|刚才|最近|目前/u;
+  if ((date.length || part) && now.test(q.replace(last,''))) return null;
+  q = q.replace(subject,'').replace(last,'').replace(now,'').replace(/^(?:确认|能不能|能|可以|那)/u,'');
+  if (named && /^(?:有|有没有|在|有没有在|在不在)(?:镜头|画面)?(?:里|中)?(?:吗|么|呢)?$/u.test(q)
+      && lens.test(text)) q = '出现了吗';
+  const seen = /^(?:有没(?:有)?|是否|有)?(?:再|又)?(?:看(?:到|见)|拍到|见到|认出|发现|出现|出镜|入镜|露面|在画面里|在镜头里)(?:过|了|到)?(?:是|在)?(?:几点(?:钟)?|什么时候|啥时候|何时|没|没有)?(?:了)?(?:吗|么|呢|呀|啊)?$/u;
+  if (!seen.test(q) && !/^(?:什么时间|什么时候|几点)(?:看到|看见|拍到|出现)(?:的|了)?$/u.test(q)
+      && !(named && /^(?:看看|看一下)(?:吧|呢)?$/u.test(text.trim().replace('百万','')))
+      && !((named || followup) && /^(?:在哪儿?|在哪里|在哪个位置)(?:呢|呀|啊)?$/u.test(q))
+      && !(followup && (date.length || part) && /^(?:那)?(?:呢|呀)?$/u.test(q))) return null;
+  return {date:day,focus:'latest_observation',...window};
+}
+
+function presenceAnswer(facts, input, text = '') {
+  const latest = facts?.focusResult?.latestObservation;
+  if (!latest || latest.currentState !== 'unknown') throw problem('pet_day_facts_invalid');
+  const scoped = input.date !== 'today' || input.start || input.end || text.includes('今天');
+  const label = stamp => stamp.slice(5,10).replace('-','月')+'日 '+stamp.slice(11,16);
+  const when = ({yesterday:'昨天',day_before_yesterday:'前天'})[input.date] ?? '今天';
+  const range = when + (({'00:00':'上午','12:00':'下午','18:00':'晚上'})[input.start] ?? '');
+  const point = scoped && latest.sourceDate !== facts.date ? null : latest.lastConfirmed;
+  const tail = facts.replay.lastObservedAt;
+  if (!point) {
+    if (tail) return `${range}的米家回放里，最近一段到 ${label(tail)}，还没认出百万。她在不在还说不准。`;
+    if (facts.replay.availability==='not_started') return `${range}这个时段还没开始，暂时没有可查的画面。`;
+    return `${scoped ? range : '这次'}没有查到可核实的米家回放，没法确认百万有没有出现，也不能据此判断摄像头开关。`;
+  }
+  const where = point.place ? (point.locationConfidence === 'inferred' ? '，可能在' : '，在')+point.place : '';
+  const action = !point.occluded && ({walking:'走动',eating:'吃东西',playing:'玩耍'})[point.action];
+  const line = `${scoped ? range : '米家回放里'}最后确认看到百万是 ${label(point.end)}${where}${action ? (where ? '' : '，她在')+action : ''}。`;
+  const newer = tail && Date.parse(tail)>Date.parse(point.end) && label(tail)!==label(point.end)
+    ? `回放到 ${label(tail)}，没有更晚的确认记录。` : '';
+  return line+newer+(scoped ? '片段之间的情况还不清楚。' : '她现在在哪还不能确定。');
+}
+
+
+
+// Synthetic inputs. A production host must bind, authenticate and validate
+// evidence before projection. Never accept a caller's claim of access.
+const stamp = time => '2026-04-'+time+':00+08:00';
+const clip = (end,identity,publication,extra={}) => ({
+  end:stamp(end),published:stamp(publication),identity,stable:true,visible:true,
+  place:'沙发',action:'walking',occluded:false,locationConfidence:'observed',...extra,
+});
+const found=clip('06T09:15','target_confirmed','06T09:19');
+const empty=clip('06T11:40','uncertain','06T11:42',{visible:false});
+const past=clip('05T23:11','target_confirmed','05T23:20',{locationConfidence:'inferred',occluded:true});
+const scenarios = [
+  ['后续空镜',[found,empty]],
+  ['跨日回看',[past,empty]],
+  ['身份不明',[{...found,identity:'uncertain'}]],
+  ['迟到的报告',[{...found,published:stamp('06T12:15')}]],
+  ['没有录像',[]],
+];
+const questionAt=stamp('06T12:00');
+function project(clips,input) {
+  const day=input.date==='yesterday'?'2026-04-05':'2026-04-06';
+  const begin=day+'T'+(input.start??'00:00');
+  const end=day+'T'+(input.end??'24:00');
+  const inScope=c=>c.end>=begin && c.end<end;
+  const visible=clips.filter(c=>c.end<questionAt && c.end<=c.published && c.published<=questionAt)
+    .sort((a,b)=>a.end.localeCompare(b.end));
+  const samples=visible.filter(inScope);
+  const fallback=input.date==='today' && !input.start && !input.end;
+  const latest=visible.findLast(c=>(inScope(c) || fallback && c.end.startsWith('2026-04-05T'))
+    && c.identity==='target_confirmed' && c.visible===true && c.stable===true)??null;
+  const replay={lastObservedAt:samples.at(-1)?.end??null,
+    availability:begin>=questionAt.slice(0,16)?'not_started':samples.length?'available':'unavailable'};
+  return {date:day,replay,focusResult:{latestObservation:{lastConfirmed:latest,
+    sourceDate:latest?.end.slice(0,10)??null,currentState:'unknown'}}};
+}
+function demo(text,scenario=0,role='owner') {
+  if (role!=='owner') return {answer:'这里没有家庭观察权限。',read:false};
+  const query=presenceQuery(text);
+  if (!query) return {answer:'这句话交给普通对话处理。示例没有执行任何操作。',read:false};
+  const facts=project(scenarios[scenario][1],query);
+  const latest=facts.focusResult.latestObservation;
+  const hidePrior=text.includes('今天') && latest.sourceDate!==facts.date;
+  return {answer:presenceAnswer(facts,query,text),read:true,query,
+    clip:facts.replay.lastObservedAt,seen:hidePrior?null:latest.lastConfirmed?.end??null};
+}
+
+const el=s=>document.querySelector(s);
+let selected=0;
+function render(){
+  const text=el('#question').value;
+  const result=demo(text,selected,el('#role').value);
+  const display=value=>!result.read?'未查询':value?value.slice(5,16).replace('-','月').replace('T','日 '):'暂无证据';
+  el('#seen').textContent=display(result.seen);
+  el('#end').textContent=display(result.clip);
+  el('output').textContent=result.answer;
+  el('pre').textContent=JSON.stringify(result,null,2);
+  [...el('#cases').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===selected)));
+}
+scenarios.forEach(([name],i)=>{
+  const b=document.createElement('button'); b.textContent=name;
+  b.onclick=()=>{selected=i;render()};el('#cases').append(b);
+});
+el('form').onsubmit=e=>{e.preventDefault();render()};
+el('#role').onchange=render;
+render();
+</script></html>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'">
+<title>百万出现了吗？ · 回放实验室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f3ec;color:#18322e;font:16px/1.6 system-ui,sans-serif}
+main{width:min(780px,92%);margin:5vh auto}header,.line,form{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;font-size:14px}h1{font-size:clamp(32px,6vw,52px);line-height:1.2;margin:36px 0 10px;letter-spacing:-.03em}
+p{margin:0 0 20px;color:#4d645d}button,select,input{font:inherit;border:1px solid #bccac3;border-radius:11px;background:#fffefb;color:inherit;padding:9px 14px;min-height:44px}
+button,select{cursor:pointer}button[aria-pressed=true],button[type=submit]{background:#164a40;color:white;border-color:#164a40}
+button:hover{border-color:#164a40}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #df8843}
+section{background:white;border-radius:22px;margin:22px 0;padding:clamp(16px,4vw,30px);box-shadow:0 10px 40px #223d3410}
+input{flex:1;min-width:100px;background:#f7f8f5}.facts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}
+article{border-radius:15px;background:#e5f3ea;padding:16px}article+article{background:#fff1d9}
+strong{display:block;font-size:clamp(16px,3.4vw,25px);font-variant-numeric:tabular-nums}small{display:block;color:#49605a}
+output{display:block;font-size:19px;margin:22px 0;line-height:1.8}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.hint{font-size:14px;margin-top:10px}.line button{font-size:14px;padding:7px 12px}
+@media(max-width:520px){main{margin:20px auto}h1{margin-top:20px}.facts{grid-template-columns:1fr}header{font-size:13px}.line{gap:6px}}
+</style>
+<main>
+<header><b>◉　回放实验室　/　合成数据</b><select id="role" aria-label="对话权限"><option value="owner">已授权私聊</option><option value="group">未授权群聊</option></select></header>
+<h1>百万出现了吗？</h1>
+<p>把提问时间固定在 4 月 6 日中午。切换证据，看看百小万能说到哪一步。</p>
+<div class="line" id="cases"></div>
+<section>
+<form><input id="question" aria-label="问百小万" value="百万现在在哪？" maxlength="100" required><button type="submit">查回放</button></form>
+<p class="hint">也可以试试「今天看到百万了吗」「百万昨天出现了吗」</p>
+<div class="facts"><article><small>最后确认看见百万</small><strong id="seen"></strong></article><article><small>所问时段的最新片尾</small><strong id="end"></strong></article></div>
+<output aria-live="polite"></output>
+<details><summary>查看本次查询依据</summary><pre></pre></details>
+</section>
+<small>离线演示 · 北京时间 · 不联网、不保存输入。未识别到猫不能证明猫不在，片段之间的情况未知。</small>
+</main>
+<script>
+/* INLINE */
+const el=s=>document.querySelector(s);
+let selected=0;
+function render(){
+  const text=el('#question').value;
+  const result=demo(text,selected,el('#role').value);
+  const display=value=>!result.read?'未查询':value?value.slice(5,16).replace('-','月').replace('T','日 '):'暂无证据';
+  el('#seen').textContent=display(result.seen);
+  el('#end').textContent=display(result.clip);
+  el('output').textContent=result.answer;
+  el('pre').textContent=JSON.stringify(result,null,2);
+  [...el('#cases').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===selected)));
+}
+scenarios.forEach(([name],i)=>{
+  const b=document.createElement('button'); b.textContent=name;
+  b.onclick=()=>{selected=i;render()};el('#cases').append(b);
+});
+el('form').onsubmit=e=>{e.preventDefault();render()};
+el('#role').onchange=render;
+render();
+</script></html>
