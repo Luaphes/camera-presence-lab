@@ -16,6 +16,24 @@ article{border-radius:15px;background:#e5f3ea;padding:16px}article+article{backg
 strong{display:block;font-size:clamp(16px,3.4vw,25px);font-variant-numeric:tabular-nums}small{display:block;color:#49605a}
 output{display:block;font-size:19px;margin:22px 0;line-height:1.8}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .hint{font-size:14px;margin-top:10px}.line button{font-size:14px;padding:7px 12px}
+.experiment{margin-top:30px}
+.exercise-title,.ruling,.answer-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.exercise-title{justify-content:space-between;margin:0 0 10px}
+h2{margin:0;font-size:24px}
+.exercise-title label{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
+input[type=checkbox]{flex:none;min-width:0;min-height:0;width:19px;height:19px;accent-color:#164a40}
+.track{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}
+.track figure{margin:0;min-width:0}
+.track svg{width:100%;display:block;border-radius:12px;background:#dcece6}
+.track figcaption{margin-top:5px;color:#466158;font-variant-numeric:tabular-nums;font-size:13px}
+#estimate{font-size:19px}
+#reason{margin:6px 0 13px;font-size:15px}
+#explain{margin:12px 0}
+#explain label{font-size:14px;display:block;margin-bottom:6px}
+#feedback{font-size:14px;margin:10px 0 0;color:#1e5c4c;overflow-wrap:anywhere}
+button[disabled]{opacity:.5;cursor:default}
+.ruling button{flex:1;white-space:nowrap;padding:8px}
+@media(max-width:430px){.track{gap:5px}.track svg{border-radius:7px}.track figcaption{font-size:11px}.ruling{gap:5px}}
 @media(max-width:520px){main{margin:20px auto}h1{margin-top:20px}.facts{grid-template-columns:1fr}header{font-size:13px}.line{gap:6px}}
 </style>
 <main>
@@ -29,6 +47,26 @@ output{display:block;font-size:19px;margin:22px 0;line-height:1.8}summary{cursor
 <div class="facts"><article><small>最后确认看见百万</small><strong id="seen"></strong></article><article><small>所问时段的最新片尾</small><strong id="end"></strong></article></div>
 <output aria-live="polite"></output>
 <details><summary>查看本次查询依据</summary><pre></pre></details>
+</section>
+<section class="experiment" id="exercise">
+  <div class="exercise-title">
+    <h2>她往哪边走了？</h2>
+    <label><input id="single" type="checkbox">家里只有一只猫</label>
+  </div>
+  <p>试试「只认出猫」，再切换单猫前提。也可以在「椅面误判」里纠正模型。每组三帧均为合成示意。</p>
+  <div id="trials" class="line"></div>
+  <div class="track"></div>
+  <div aria-live="polite"><strong id="estimate"></strong><p id="reason"></p></div>
+  <div class="ruling" role="group" aria-label="复核结论">
+    <button data-choice="right">✓ 对</button><button data-choice="wrong">✕ 错</button><button data-choice="unsure">看不清</button>
+  </div>
+  <div id="explain" hidden>
+    <label for="correction">你认为正确的答案是？</label>
+    <div class="answer-row"><input id="correction" placeholder="例如，往画面左边走" maxlength="120" autocomplete="off">
+      <button id="save" type="button" disabled>确认</button></div>
+  </div>
+  <p id="feedback" role="status"></p>
+  <small>只在当前页面演示判断，不会改动原始画面、训练模型或发送通知。</small>
 </section>
 <small>离线演示 · 北京时间 · 不联网、不保存输入。未识别到猫不能证明猫不在，片段之间的情况未知。</small>
 </main>
@@ -140,8 +178,140 @@ function demo(text,scenario=0,role='owner') {
     clip:facts.replay.lastObservedAt,seen:hidePrior?null:latest.lastConfirmed?.end??null};
 }
 
+// Synthetic points sampled from a single 1.2 second clip. The browser only
+// draws these coordinates. No detector, camera or messaging API is involved.
+function lane(xs, changes={}) {
+  return xs.map((x,i)=>({
+    frame:'sample-'+i, source:'clip-A', ms:i*600, stable:true, visible:true, occluded:false,
+    identity:'confirmed', action:'walk', box:[x-.09,.47,x+.09,.79], ...changes[i],
+  }));
+}
+const exercises=[
+  {name:'向右走', frames:lane([.22,.44,.68])},
+  {name:'走到一半被挡住', frames:lane([.19,.47,.76],{1:{occluded:true}}),barrier:true},
+  {name:'只认出猫', frames:lane([.75,.54,.38],{0:{identity:'uncertain'},1:{identity:'uncertain'},2:{identity:'uncertain'}})},
+  {name:'中途折返', frames:lane([.34,.64,.45])},
+  {name:'只有移动提示', frames:lane([.24,.45,.62],{0:{visible:false},1:{visible:false},2:{visible:false}})},
+  {name:'椅面误判',frames:lane([.48,.5,.51]).map(s=>({...s,action:'rest'})),chair:true,
+    prediction:'示例模型判断 · 猫坐在椅子上'},
+];
+
+function validBox(box) {
+  return Array.isArray(box) && box.length===4 && box.every(v=>Number.isFinite(v)&&v>=0&&v<=1)
+    && box[0]<box[2] && box[1]<box[3];
+}
+
+// In a real deployment check the signed-in user, scope, source, report version
+// and publication clock before calling this pure function.
+function assess(frames, singleCat=false) {
+  const unknown=reason=>({identity:'unknown',direction:null,needsReview:true,reason});
+  if (!Array.isArray(frames)||frames.length!==3||!frames.every(s=>s&&s.frame&&s.source&&Number.isSafeInteger(s.ms)&&s.ms>=0))
+    return unknown('需要同一片段的三张独立画面。');
+  if (new Set(frames.map(s=>s.frame)).size!==3||new Set(frames.map(s=>s.source)).size!==1
+      ||frames[0].ms>=frames[1].ms||frames[1].ms>=frames[2].ms||frames[2].ms-frames[0].ms>5000)
+    return unknown('画面重复、来源不同或时间不连续。');
+  if (!frames.every(s=>s.stable===true))return unknown('视角在变化，移动方向不可靠。');
+  const cats=frames.filter(s=>s.visible===true && validBox(s.box));
+  if (!cats.length)return unknown('只收到移动提示，无法确认猫是否出现。');
+  if (cats.some(s=>!['confirmed','uncertain'].includes(s.identity)))return unknown('出现不同身份的线索。');
+  if (!cats.every(s=>s.identity==='confirmed')) {
+    if (singleCat===true && (cats.length>=2 || cats[0].occluded===false))
+      return {identity:'probable',direction:null,needsReview:true,reason:'只认出了猫。结合单猫前提，大概率是百万。'};
+    return unknown('画面里有猫，还不能确认是哪一只。');
+  }
+  const result=direction=>({identity:'confirmed',direction,needsReview:!direction,
+    reason:direction?'三帧连续移动，画面之外的去向未知。':'有遮挡或位移不连贯，无法给出单一方向。'});
+  if (cats.length!==3||!cats.every(s=>s.occluded===false&&s.action==='walk'))return result(null);
+  const [[x,y],[u,v],[w,z]]=cats.map(({box:b})=>[(b[0]+b[2])/2,b[3]]);
+  if (Math.max(Math.abs(u-x),Math.abs(w-u),Math.abs(v-y),Math.abs(z-v))>.35)return result(null);
+  if (Math.min(u-x,w-u)>=.015 && w-x>=.04)return result('right');
+  if (Math.max(u-x,w-u)<=-.015 && x-w>=.04)return result('left');
+  return result(null);
+}
+
+// The correction never becomes evidence or a command.
+function judgment(choice, answer='') {
+  if(!['right','wrong','unsure'].includes(choice)||typeof answer!=='string')return null;
+  const text=answer.trim();
+  if (choice==='wrong' && (!text || text.length>120 || /[\r\n]/u.test(text)))return null;
+  return {choice, answer:choice==='wrong'?text:''};
+}
+
 const el=s=>document.querySelector(s);
 let selected=0;
+let trial=0;
+function draw(frame,step){
+  const figure=document.createElement('figure');
+  const caption=document.createElement('figcaption');
+  const x=(frame.box[0]+frame.box[2])*100;
+  const flip=exercises[trial].frames[0].box[0]>exercises[trial].frames[2].box[0]?-1:1;
+  const cat=frame.visible?`<g transform="translate(${x},93) scale(${flip} 1)" fill="#855d42">
+    <path d="M-14 -2Q-35 -7 -28 -27" stroke="#855d42" fill="none" stroke-width="7" stroke-linecap="round"/>
+    <ellipse cx="-4" cy="-5" rx="21" ry="13" fill="#f9efde" stroke="#946f53" stroke-width="1.5"/>
+    <path d="M-13 2v11m18-9v9" stroke="#855d42" stroke-width="7" stroke-linecap="round"/>
+    <path d="M6 -17L5 -33L17 -26L30 -32L29 -15Q19 -1 6 -17"/>
+    <path d="M12 -20l2 1m8-1l2-1" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+  </g>`:'';
+  // Only numeric coordinates from the fixed fixtures enter the drawing.
+  figure.innerHTML=`<svg viewBox="0 0 200 132" role="img" aria-label="${frame.occluded?'一部分被挡住':frame.visible?'猫的位置':'空镜'}">
+   <path d="M0 82H200V132H0" fill="#eddbb9"/>
+   <path d="M0 80H200" stroke="#fffef3" stroke-width="5"/>
+   <rect x="21" y="14" width="53" height="44" fill="#c1dde6" stroke="#fff" stroke-width="5"/>
+   <circle cx="58" cy="27" r="7" fill="#fff6bb"/>
+   <path d="M47 14V57M21 37H74" stroke="white" stroke-width="3"/>
+   <ellipse cx="104" cy="108" rx="69" ry="10" fill="#e1bd8b"/>
+   ${exercises[trial].chair?'<path d="M74 88V25H136V88M83 55H130" stroke="#916540" stroke-width="6" fill="none"/><path d="M68 52h75v10H68z" fill="#ac734f"/><path d="M80 28h53v13H80z" fill="#b7825d"/>':''}
+   ${cat}
+   ${exercises[trial].barrier?'<path d="M73 67H114V115H73" fill="#719486"/><path d="M69 60H118V72H69" fill="#537b6e"/>':''}
+   </svg>`;
+  caption.textContent='0'+(step+1)+'　+'+(frame.ms/1000).toFixed(1)+' s';
+  figure.append(caption);
+  return figure;
+}
+function resetReview(){
+  el('#feedback').textContent='';
+  el('#correction').value='';
+  el('#explain').hidden=true;
+  el('#save').disabled=true;
+  for(const b of document.querySelectorAll('[data-choice]'))b.setAttribute('aria-pressed','false');
+}
+function review(){
+  resetReview();
+  const open=el('#role').value==='owner';
+  el('#exercise').hidden=!open;
+  el('.track').replaceChildren();
+  el('#estimate').textContent=el('#reason').textContent='';
+  if(!open)return;
+  const {frames,prediction}=exercises[trial];
+  const result=assess(frames,el('#single').checked);
+  el('.track').append(...frames.map(draw));
+  const who={confirmed:'认出百万',probable:'大概率是百万',unknown:'身份未确认'};
+  const way={left:'向画面左边走',right:'向画面右边走'};
+  el('#estimate').textContent=prediction||(who[result.identity]+' · '+(way[result.direction]||'方向待核实'));
+  el('#reason').textContent=prediction?'这组刻意放入了一条错误判断。看猫爪和椅面的位置，再给出你的答案。':result.reason;
+  [...el('#trials').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===trial)));
+}
+exercises.forEach(({name},i)=>{
+  const b=document.createElement('button');
+  b.textContent=name;b.onclick=()=>{trial=i;review()};el('#trials').append(b);
+});
+function evaluateChoice(choice){
+  if(el('#role').value!=='owner')return;
+  const entry=judgment(choice,el('#correction').value);
+  if(!entry)return;
+  el('#explain').hidden=true;
+  el('#feedback').textContent=entry.choice==='wrong'?'你的修正 · '+entry.answer:
+    entry.choice==='right'?'你认可这条判断。':'保留不确定，这组画面不适合作为正确答案。';
+}
+for(const b of document.querySelectorAll('[data-choice]'))b.onclick=()=>{
+  resetReview();b.setAttribute('aria-pressed','true');
+  if(b.dataset.choice==='wrong'){
+    el('#explain').hidden=false;el('#correction').focus();
+  }else evaluateChoice(b.dataset.choice);
+};
+el('#single').onchange=review;
+el('#correction').oninput=()=>el('#save').disabled=!judgment('wrong',el('#correction').value);
+el('#save').onclick=()=>evaluateChoice('wrong');
 function render(){
   const text=el('#question').value;
   const result=demo(text,selected,el('#role').value);
@@ -157,6 +327,6 @@ scenarios.forEach(([name],i)=>{
   b.onclick=()=>{selected=i;render()};el('#cases').append(b);
 });
 el('form').onsubmit=e=>{e.preventDefault();render()};
-el('#role').onchange=render;
-render();
+el('#role').onchange=()=>{render();review()};
+render();review();
 </script></html>
