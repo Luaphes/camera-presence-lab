@@ -17,6 +17,14 @@
 
 ## 复用
 
+### 先找值得看的时间
+
+在短录像的前一秒固定取样，容易错过稍后才进入画面的猫。[motion_window.py](motion_window.py) 用每秒五帧、160 × 90 的灰度预览比较相邻帧，忽略顶部时钟和大范围亮度突变，再选一个不超过 1.2 秒的窗口。脚本在单一分片内做选择，不跨越断点。运行 `python3 test_motion.py` 可以复现晚入画、快速离开和灯光变化。
+
+运动只能帮助选帧，不能判断主体。要回答“往哪走”，先确认连续画面里是同一只猫，再比较猫框中心，遇到遮挡、跳变或镜头移动就停止。单猫家庭可以在明确授权的摄像头范围内把清晰猫形当作“很可能是它”，但要和有外观依据的确认分开记录。
+
+### 运行示例
+
 用 Node.js 24 运行 `node --test example.test.mjs`。改完代码后执行 `node build.mjs`，会用模板和两个本地模块重建离线页面。只分享 HTML 文件也可以。
 
 - `presence.mjs` 保留聊天宿主使用的问句识别和答复函数。匹配不到返回空值，交回普通对话。函数只接受上游已经核验的事实。
@@ -34,6 +42,8 @@
 
 
 ## English quick start
+
+Run `python3 test_motion.py` to compare late entry and early exit on generated grayscale frames. The sampler prioritizes windows; it makes no claim about identity, destination, or absence.
 
 The camera recorded a clip at 11:40. The last confirmed sighting was at 09:15. What should a chat assistant tell the family?
 
